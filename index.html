@@ -6,11 +6,15 @@
   <title>Zetta Express | Pide en Minutos</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Leaflet CSS y JS (Mapas Gratuitos) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
     body { font-family: 'Plus Jakarta Sans', sans-serif; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    #clientMap { z-index: 10; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
@@ -51,7 +55,7 @@
       <div class="relative z-10 max-w-lg space-y-2">
         <span class="inline-block px-2.5 py-1 bg-white/15 backdrop-blur-sm rounded-lg text-xs font-bold uppercase tracking-wider">Delivery Express ⚡</span>
         <h2 class="text-2xl sm:text-3xl font-extrabold leading-tight">Todo lo que necesitas, en la puerta de tu casa.</h2>
-        <p class="text-sm text-blue-100">Farmacia, bebidas, snacks y cuidado personal con seguimiento en vivo.</p>
+        <p class="text-sm text-blue-100">Marca tu ubicación exacta en el mapa y recibe tu pedido sin demoras.</p>
       </div>
       <div class="absolute -right-8 -bottom-10 w-48 h-48 rounded-full bg-cyan-400/20 blur-2xl"></div>
     </div>
@@ -71,19 +75,15 @@
       </div>
     </div>
 
-    <!-- Buscador y Categorías -->
+    <!-- Buscador y Categorías Dinámicas -->
     <div class="space-y-3">
       <div class="relative">
         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
         <input type="text" id="searchInput" oninput="renderClientProducts()" placeholder="Buscar productos..." class="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs" />
       </div>
 
-      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div id="categoryBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         <button onclick="setCategory('Todos')" class="cat-pill active px-4 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white whitespace-nowrap transition">Todos</button>
-        <button onclick="setCategory('Farmacia')" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap transition">💊 Farmacia</button>
-        <button onclick="setCategory('Bebidas')" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap transition">🥤 Bebidas</button>
-        <button onclick="setCategory('Snacks')" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap transition">🍫 Snacks</button>
-        <button onclick="setCategory('Cuidado Personal')" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap transition">🧴 Cuidado Personal</button>
       </div>
     </div>
 
@@ -97,26 +97,45 @@
     </div>
   </main>
 
-  <!-- Drawer Carrito -->
+  <!-- Drawer Carrito con Mapa Interactivo -->
   <div id="cartDrawer" class="fixed inset-0 z-50 hidden">
     <div onclick="toggleCart()" class="absolute inset-0 bg-slate-900/50 backdrop-blur-xs"></div>
     <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col">
-      <div class="p-4 border-b border-slate-200 flex items-center justify-between">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between shrink-0">
         <h3 class="font-extrabold text-base text-slate-900 flex items-center gap-2">
-          <i data-lucide="shopping-bag" class="w-5 h-5 text-blue-600"></i> Tu Pedido
+          <i data-lucide="shopping-bag" class="w-5 h-5 text-blue-600"></i> Tu Pedido y Ubicación
         </h3>
         <button onclick="toggleCart()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div id="cartItemsContainer" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Lista de Productos en Carrito -->
+        <div id="cartItemsContainer" class="space-y-2.5"></div>
 
-      <div class="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
-        <div class="space-y-2">
+        <!-- Datos de Entrega y Mapa GPS -->
+        <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-3">
+          <p class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="map-pin" class="w-4 h-4 text-rose-500"></i> ¿A dónde lo llevamos?
+          </p>
+
           <input type="text" id="checkoutName" placeholder="Tu Nombre y Apellido" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-blue-500" />
           <input type="text" id="checkoutPhone" placeholder="Tu WhatsApp (Ej. 0412-1234567)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-blue-500" />
-          <input type="text" id="checkoutAddress" placeholder="Dirección exacta de entrega" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-blue-500" />
+          <input type="text" id="checkoutAddress" placeholder="Punto de referencia / Casa / Calle" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium outline-none focus:ring-2 focus:ring-blue-500" />
+
+          <!-- Sección del Mapa Interactivo -->
+          <div class="space-y-2 pt-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-600">Marca el punto exacto en el mapa:</span>
+              <button type="button" onclick="locateUser()" id="gpsBtn" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
+                <i data-lucide="crosshair" class="w-3.5 h-3.5"></i> Usar mi GPS
+              </button>
+            </div>
+            <div id="clientMap" class="w-full h-44 rounded-xl border border-slate-300 overflow-hidden shadow-inner"></div>
+            <p id="coordsLabel" class="text-[10px] text-slate-500 text-center">Arrastra el pin azul o toca el mapa para ajustar tu casa.</p>
+          </div>
+
           <select id="checkoutPayment" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500">
             <option value="Pago Móvil">📲 Pago Móvil</option>
             <option value="Efectivo Divisas ($)">💵 Efectivo Divisas ($)</option>
@@ -124,8 +143,10 @@
             <option value="Punto al recibir">💳 Punto al recibir</option>
           </select>
         </div>
+      </div>
 
-        <div class="flex items-center justify-between text-sm font-extrabold pt-1">
+      <div class="p-4 border-t border-slate-200 bg-white space-y-2.5 shrink-0">
+        <div class="flex items-center justify-between text-sm font-extrabold">
           <span class="text-slate-600">Total a Pagar:</span>
           <span id="cartDrawerTotal" class="text-lg text-blue-600">$0.00</span>
         </div>
@@ -159,8 +180,72 @@
     let currentCategory = 'Todos';
     let isMobilePreview = false;
 
+    // Coordenadas iniciales (El Tocuyo, Lara)
+    let selectedLat = 9.7869;
+    let selectedLng = -69.7925;
+    let map = null;
+    let marker = null;
+
+    function initMap() {
+      if (map) {
+        setTimeout(() => map.invalidateSize(), 200);
+        return;
+      }
+      map = L.map('clientMap').setView([selectedLat, selectedLng], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+
+      marker = L.marker([selectedLat, selectedLng], { draggable: true }).addTo(map);
+      marker.bindPopup("<b>Entregar aquí</b>").openPopup();
+
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        selectedLat = pos.lat;
+        selectedLng = pos.lng;
+        updateCoordsText();
+      });
+
+      map.on('click', (e) => {
+        selectedLat = e.latlng.lat;
+        selectedLng = e.latlng.lng;
+        marker.setLatLng([selectedLat, selectedLng]);
+        updateCoordsText();
+      });
+    }
+
+    function updateCoordsText() {
+      document.getElementById('coordsLabel').textContent = `📍 Pin fijado: ${selectedLat.toFixed(5)}, ${selectedLng.toFixed(5)}`;
+    }
+
+    window.locateUser = () => {
+      if (!navigator.geolocation) return alert("Tu navegador no soporta GPS.");
+      const btn = document.getElementById('gpsBtn');
+      btn.textContent = "Buscando...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          selectedLat = pos.coords.latitude;
+          selectedLng = pos.coords.longitude;
+          if (map && marker) {
+            map.setView([selectedLat, selectedLng], 17);
+            marker.setLatLng([selectedLat, selectedLng]);
+          }
+          updateCoordsText();
+          btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i> ¡Ubicado!`;
+          lucide.createIcons();
+        },
+        () => {
+          alert("No pudimos acceder al GPS. Arrastra el marcador manualmente en el mapa.");
+          btn.innerHTML = `<i data-lucide="crosshair" class="w-3.5 h-3.5"></i> Usar mi GPS`;
+          lucide.createIcons();
+        },
+        { enableHighAccuracy: true }
+      );
+    };
+
     onSnapshot(collection(db, "products"), (snapshot) => {
       products = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderDynamicCategories();
       renderClientProducts();
     });
 
@@ -168,6 +253,16 @@
       orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       updateClientActiveOrder();
     });
+
+    function renderDynamicCategories() {
+      const uniqueCats = ['Todos', ...new Set(products.map(p => p.category).filter(Boolean))];
+      const bar = document.getElementById('categoryBar');
+      bar.innerHTML = uniqueCats.map(cat => `
+        <button onclick="setCategory('${cat}')" class="cat-pill px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${currentCategory === cat ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}">
+          ${cat}
+        </button>
+      `).join('');
+    }
 
     window.renderClientProducts = () => {
       const grid = document.getElementById('clientProductGrid');
@@ -206,11 +301,7 @@
 
     window.setCategory = (cat) => {
       currentCategory = cat;
-      document.querySelectorAll('.cat-pill').forEach(btn => {
-        btn.className = btn.textContent.includes(cat)
-          ? "cat-pill active px-4 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white whitespace-nowrap transition"
-          : "cat-pill px-4 py-1.5 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 whitespace-nowrap transition";
-      });
+      renderDynamicCategories();
       renderClientProducts();
     };
 
@@ -243,7 +334,7 @@
 
       const container = document.getElementById('cartItemsContainer');
       if (cart.length === 0) {
-        container.innerHTML = `<div class="text-center py-12 text-slate-400 text-xs">Tu carrito está vacío.</div>`;
+        container.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">Tu carrito está vacío.</div>`;
         return;
       }
 
@@ -270,7 +361,7 @@
       const address = document.getElementById('checkoutAddress').value.trim();
       const paymentMethod = document.getElementById('checkoutPayment').value;
 
-      if (!customerName || !address) return alert("Completa tu nombre y dirección.");
+      if (!customerName || !address) return alert("Completa tu nombre y punto de referencia.");
 
       const btn = document.getElementById('submitOrderBtn');
       btn.disabled = true;
@@ -279,7 +370,16 @@
       try {
         const total = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
         const orderRef = await addDoc(collection(db, "orders"), {
-          customerName, customerPhone, address, paymentMethod, items: cart, total, status: "Pendiente", createdAt: serverTimestamp()
+          customerName,
+          customerPhone,
+          address,
+          paymentMethod,
+          lat: selectedLat,
+          lng: selectedLng,
+          items: cart,
+          total,
+          status: "Pendiente",
+          createdAt: serverTimestamp()
         });
 
         for (const item of cart) {
@@ -292,7 +392,7 @@
         updateCartUI();
         toggleCart();
         updateClientActiveOrder();
-        alert("🎉 ¡Pedido enviado! Puedes ver el progreso en tiempo real aquí mismo.");
+        alert("🎉 ¡Pedido enviado con tu ubicación exacta!");
       } catch (err) {
         alert("Error: " + err.message);
       } finally {
@@ -318,7 +418,13 @@
       document.getElementById('clientOrderProgress').style.width = widths[myOrder.status] || '25%';
     }
 
-    window.toggleCart = () => document.getElementById('cartDrawer').classList.toggle('hidden');
+    window.toggleCart = () => {
+      const drawer = document.getElementById('cartDrawer');
+      drawer.classList.toggle('hidden');
+      if (!drawer.classList.contains('hidden')) {
+        initMap();
+      }
+    };
 
     window.toggleViewport = () => {
       isMobilePreview = !isMobilePreview;
