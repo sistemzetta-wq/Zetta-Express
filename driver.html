@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zetta Fleet | App Repartidor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-4">
+    <div class="max-w-3xl mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xl flex items-center justify-center">
+          <i data-lucide="bike" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="font-extrabold text-base text-white leading-none">Zetta Fleet — Repartidor</h1>
+          <p class="text-[11px] text-emerald-400 font-bold mt-1">● En línea esperando despachos</p>
+        </div>
+      </div>
+
+      <button onclick="toggleViewport()" id="viewportToggle" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+        <i data-lucide="smartphone" class="w-4 h-4"></i>
+        <span id="viewportLabel">Vista Móvil</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="appContainer" class="flex-1 w-full max-w-3xl mx-auto px-4 py-6 space-y-4 transition-all duration-300">
+    <div id="driverOrdersList" class="space-y-4">
+      <p class="text-xs text-slate-500 text-center py-12">Buscando pedidos listos en tienda...</p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, doc, updateDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAxEKnLlhS4rLr-mWCaC3gLCmJqEXYK7xs",
+      authDomain: "zetta-express.firebaseapp.com",
+      projectId: "zetta-express",
+      storageBucket: "zetta-express.firebasestorage.app",
+      messagingSenderId: "57661527781",
+      appId: "1:57661527781:web:f8bfdf8a73f8f1ab88260c"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    let isMobilePreview = false;
+
+    onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), (snapshot) => {
+      const orders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      const active = orders.filter(o => o.status === 'Preparando' || o.status === 'En Camino');
+      const list = document.getElementById('driverOrdersList');
+
+      if (active.length === 0) {
+        list.innerHTML = `<div class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">No hay entregas pendientes por ahora.</div>`;
+        return;
+      }
+
+      list.innerHTML = active.map(o => `
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${o.status === 'En Camino' ? 'bg-purple-500/20 text-purple-300' : 'bg-amber-500/20 text-amber-300'}">
+              ${o.status}
+            </span>
+            <span class="font-extrabold text-base text-emerald-400">Cobrar: $${Number(o.total).toFixed(2)}</span>
+          </div>
+
+          <div class="space-y-1">
+            <h3 class="font-extrabold text-base text-white">${o.customerName}</h3>
+            <p class="text-xs text-slate-300">📍 <strong>Dirección:</strong> ${o.address}</p>
+            <p class="text-xs text-slate-400">💳 <strong>Pago:</strong> ${o.paymentMethod}</p>
+            <p class="text-xs text-slate-400 pt-1">📦 ${o.items.map(i => `${i.qty}x ${i.name}`).join(', ')}</p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-2">
+            ${o.customerPhone ? `<a href="https://wa.me/58${o.customerPhone.replace(/\D/g,'').replace(/^0/,'')}" target="_blank" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp
+            </a>` : ''}
+
+            ${o.status === 'Preparando' ? `<button onclick="updateOrderStatus('${o.id}', 'En Camino')" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold">Retirar de Tienda</button>` : ''}
+            ${o.status === 'En Camino' ? `<button onclick="updateOrderStatus('${o.id}', 'Entregado')" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-extrabold">Confirmar Entrega ✅</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    });
+
+    window.updateOrderStatus = async (id, status) => {
+      await updateDoc(doc(db, "orders", id), { status });
+    };
+
+    window.toggleViewport = () => {
+      isMobilePreview = !isMobilePreview;
+      const container = document.getElementById('appContainer');
+      container.classList.toggle('max-w-3xl', !isMobilePreview);
+      container.classList.toggle('max-w-md', isMobilePreview);
+      document.getElementById('viewportLabel').textContent = isMobilePreview ? "Vista PC" : "Vista Móvil";
+    };
+
+    lucide.createIcons();
+  </script>
+</body>
+</html>
